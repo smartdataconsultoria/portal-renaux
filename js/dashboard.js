@@ -8,6 +8,8 @@ function esc(s) {
 // ===== VARIÁVEIS GLOBAIS =====
 let todosDashboards = [];
 let categoriaAtiva = null;
+let dashboardsCarregados = false;
+let erroDashboards = false;
 
 // ===== CARREGAR DASHBOARDS =====
 async function carregarDashboards(email) {
@@ -36,6 +38,9 @@ async function carregarDashboards(email) {
     if(!resp.ok) {
       const erro = await resp.text();
       console.error('❌ Erro:', resp.status, erro);
+      erroDashboards = true;
+      dashboardsCarregados = true;
+      atualizarEstadoVazio();
       return [];
     }
     
@@ -52,9 +57,14 @@ async function carregarDashboards(email) {
     });
     
     console.log('✓ Carregados:', todosDashboards.length, 'dashboards (sem duplicatas)');
+    dashboardsCarregados = true;
+    atualizarEstadoVazio();
     return todosDashboards;
   } catch(e) {
     console.error('❌ Erro ao carregar:', e);
+    erroDashboards = true;
+    dashboardsCarregados = true;
+    atualizarEstadoVazio();
     return [];
   }
 }
@@ -184,6 +194,7 @@ function renderizarBancoDados(arquivos) {
   
   if(!arquivos || arquivos.length === 0) {
     container.innerHTML = '<div style="padding: 10px; font-size: 12px; color: #9ca3af;">Nenhum arquivo disponível</div>';
+    atualizarEstadoVazio();
     return;
   }
   
@@ -226,10 +237,74 @@ function renderizarBancoDados(arquivos) {
   
   container.innerHTML = html;
   console.log('✓ Base de dados renderizada com', arquivosUnicos.length, 'arquivos únicos');
+  atualizarEstadoVazio();
 }
 
 // ===== ABRIR ARQUIVO =====
 function abrirArquivo(url, nome) {
   console.log('📂 Abrindo:', nome);
   window.open(url, '_blank');
+}
+
+
+// ===== ESTADO VAZIO: USUÁRIO SEM DASHBOARD ATRIBUÍDO =====
+// Mostra mensagem clara (sem "Carregando...") e exibe os arquivos da base de dados.
+function atualizarEstadoVazio() {
+  if(!dashboardsCarregados) return;
+  if(todosDashboards.length > 0) return;
+
+  const grid = document.getElementById('dashboard-grid');
+  const sub = document.getElementById('greeting-subtitle');
+  if(!grid) return;
+
+  const itens = Array.from(document.querySelectorAll('#database-list .database-item'));
+
+  if(sub) {
+    sub.textContent = erroDashboards
+      ? 'Não foi possível carregar seus dashboards.'
+      : 'Você ainda não tem dashboards atribuídos.';
+    sub.style.fontStyle = 'normal';
+  }
+
+  grid.innerHTML =
+    '<div class="empty-state">' +
+      '<div class="empty-state-title">' +
+        (erroDashboards ? 'Erro ao carregar dashboards' : 'Nenhum dashboard disponível para o seu usuário') +
+      '</div>' +
+      '<div class="empty-state-text">' +
+        (erroDashboards
+          ? 'Tente atualizar a página. Se persistir, fale com o administrador.'
+          : 'Solicite a liberação ao administrador.' + (itens.length ? ' Enquanto isso, acesse as bases de dados abaixo.' : '')) +
+      '</div>' +
+      (itens.length ? '<div class="empty-section-title">Base de dados</div><div class="bases-grid" id="bases-grid"></div>' : '') +
+    '</div>';
+
+  const bg = document.getElementById('bases-grid');
+  if(!bg) return;
+  itens.forEach(orig => {
+    const icone = (orig.querySelector('.database-icon') || {}).textContent || '📄';
+    const nome = (orig.querySelector('strong') || orig).textContent.trim();
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'base-card';
+    btn.textContent = icone + '  ' + nome;
+    btn.addEventListener('click', () => orig.click());
+    bg.appendChild(btn);
+  });
+}
+
+// ===== NOME CADASTRADO DO USUÁRIO (usuarios_portal.nome) =====
+// Devolve o nome ou null (o app.js usa o e-mail como alternativa).
+async function buscarNomeUsuario(email) {
+  try {
+    const url = CONFIG.SB_URL + '/rest/v1/usuarios_portal?select=nome&email=eq.' +
+      encodeURIComponent(String(email).toLowerCase()) + '&limit=1&apikey=' + CONFIG.SB_KEY;
+    const resp = await fetch(url);
+    if(!resp.ok) return null;
+    const dados = await resp.json();
+    return (dados && dados[0] && dados[0].nome) ? dados[0].nome.trim() : null;
+  } catch(e) {
+    console.error('❌ Erro ao buscar nome do usuário:', e);
+    return null;
+  }
 }
