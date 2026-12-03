@@ -10,7 +10,8 @@ async function iniciarApp() {
   
   // 3. Preencher dados do usuário
   const email = session.user.email;
-  const userName = email.split('@')[0].toUpperCase();
+  const nomeCadastrado = await buscarNomeUsuario(email);
+  const userName = nomeCadastrado || email.split('@')[0].toUpperCase();
   document.getElementById('user-name').textContent = userName;
   document.getElementById('user-email').textContent = email;
   
